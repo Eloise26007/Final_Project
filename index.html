@@ -525,7 +525,7 @@ function saveKey() {
   const v = document.getElementById("groqKeyInput").value.trim();
   if (v) {
     sessionStorage.setItem("GROQ_API_KEY", v);
-    setMsg("✅ 已暫存 Groq Key（僅存於本次分頁 sessionStorage，交件前請清除）。");
+    setMsg("✅ 已暫存 Groq Key（僅存於本次分頁 sessionStorage）。");
   }
 }
 
