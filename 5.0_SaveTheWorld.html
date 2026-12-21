@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《霧境庇護所：神木之約》</title>
+  <style>
+    :root {
+      --bg: #141820;
+      --panel: #f4efe6;
+      --ink: #1e293b;
+      --accent: #d97706;
+      --accent2: #15803d;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--panel);
+      font-family: "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 1040px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .topbar, .hud, .msgbar, .controls {
+      background: rgba(244, 239, 230, 0.08);
+      border: 1px solid rgba(244, 239, 230, 0.2);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .topbar input {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 6px 10px;
+      width: 250px;
+      font-size: 13px;
+    }
+    .hud { font-size: 14px; font-weight: 600; }
+    .msgbar {
+      background: rgba(217, 119, 6, 0.16);
+      border-color: rgba(245, 158, 11, 0.45);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 3px solid #334155;
+      background: #1e293b;
+    }
+    .stage-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      image-rendering: pixelated;
+    }
+    .scene { display: none; width: 100%; height: 100%; position: relative; }
+    .scene.active { display: block; }
+
+    /* 畫面中央短暫彈出提示 */
+    .center-toast {
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      transform: translate(-50%, -50%) translateY(8px);
+      z-index: 30;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      background: rgba(15, 23, 42, 0.92);
+      color: #fef3c7;
+      border: 2px solid #f59e0b;
+      border-radius: 12px;
+      padding: 12px 22px;
+      font-size: 16px;
+      font-weight: 700;
+      max-width: 78%;
+      text-align: center;
+      line-height: 1.5;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+    .center-toast.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) translateY(0);
+    }
+
+    button {
+      background: var(--panel);
+      color: var(--ink);
+      border: 2px solid #0f172a;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(0.95); }
+    button.primary { background: var(--accent); color: #fff; }
+    button.green { background: var(--accent2); color: #fff; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.small { padding: 5px 9px; font-size: 12px; }
+
+    /* 序章 */
+    .story-overlay {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .story-card {
+      background: rgba(244, 239, 230, 0.96);
+      color: var(--ink);
+      border: 3px solid #0f172a;
+      border-radius: 12px;
+      padding: 24px 32px;
+      max-width: 640px;
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    /* 背包：自畫 4x3 整齊木框，不再硬對底圖格子 */
+    .bag-mask {
+      position: absolute;
+      left: 3.5%;
+      top: 7%;
+      width: 46.5%;
+      height: 86%;
+      background: linear-gradient(180deg, #3b2618 0%, #2a1a10 100%);
+      border: 4px solid #6e4726;
+      border-radius: 10px;
+      box-shadow: inset 0 0 0 3px #1b1009;
+      z-index: 1;
+    }
+    .bag-grid {
+      position: absolute;
+      left: 5.5%;
+      top: 11%;
+      width: 42.5%;
+      height: 78%;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 12px;
+      z-index: 2;
+    }
+    .bag-slot {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(24, 15, 10, 0.72);
+      border: 2px solid #8c5a2b;
+      border-radius: 8px;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    .bag-slot.locked {
+      cursor: default;
+      opacity: 0.92;
+    }
+    .bag-slot img {
+      width: 72%;
+      height: 72%;
+      object-fit: contain;
+      image-rendering: pixelated;
+      display: block;
+    }
+    .bag-count {
+      position: absolute;
+      right: 5px;
+      bottom: 4px;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      font-size: 11px;
+      line-height: 1.2;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .bag-hero {
+      position: absolute;
+      left: 59.5%;
+      right: 2.2%;
+      top: 10%;
+      bottom: 10%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      gap: 10px;
+    }
+    .bag-hero img {
+      max-height: 78%;
+      max-width: 85%;
+      object-fit: contain;
+      image-rendering: pixelated;
+    }
+    .stat-pill {
+      background: rgba(244, 239, 230, 0.94);
+      color: var(--ink); border: 2px solid #0f172a;
+      border-radius: 8px; padding: 5px 12px; font-weight: 700; font-size: 13px;
+    }
+
+    /* 煮飯 A+B=C */
+    .cook-slot {
+      position: absolute; top: 15.5%; width: 10.5%; height: 18.5%;
+      display: flex; align-items: center; justify-content: center; z-index: 2;
+    }
+    .cook-slot.a { left: 27.5%; }
+    .cook-slot.b { left: 44.7%; }
+    .cook-slot img { width: 82%; height: 82%; object-fit: contain; image-rendering: pixelated; }
+
+    /* 對話框（避開左下角頭像並自動換行） */
+    .dialogue-box {
+      position: absolute;
+      left: 29.5%;
+      right: 6.5%;
+      bottom: 6.2%;
+      height: 18.5%;
+      display: flex;
+      align-items: center;
+      padding: 8px 18px;
+      color: var(--ink);
+      font-size: clamp(13px, 1.55vw, 16px);
+      font-weight: 700;
+      line-height: 1.55;
+      z-index: 2;
+      overflow-y: auto;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      white-space: pre-line;
+    }
+    #shopDialogue {
+      right: 12.5%;
+      padding-right: 48px;
+    }
+
+    /* 對戰 */
+    .fighter {
+      position: absolute; bottom: 29%;
+      display: flex; flex-direction: column; align-items: center; z-index: 2;
+    }
+    .fighter.left { left: 15%; }
+    .fighter.right { right: 15%; }
+    .fighter img {
+      height: clamp(130px, 31vh, 240px);
+      object-fit: contain;
+      image-rendering: pixelated;
+      filter: drop-shadow(0 6px 6px rgba(0,0,0,0.45));
+    }
+    .fighter.right img { transform: scaleX(-1); }
+    .hp-box {
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc; padding: 4px 10px; border-radius: 6px;
+      font-size: 12px; min-width: 150px; text-align: center; margin-bottom: 6px;
+    }
+    .hp-bar { background: #475569; height: 7px; border-radius: 4px; overflow: hidden; margin-top: 3px; }
+    .hp-fill { height: 100%; transition: width 0.2s; }
+    .battle-log-box {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      bottom: 1.2%;
+      height: 14.5%;
+      z-index: 3;
+      display: flex;
+      align-items: flex-start;
+      padding: 26px 24px 6px;
+      color: #fef3c7;
+      font-size: clamp(14px, 1.6vw, 17px);
+      font-weight: 700;
+      line-height: 1.5;
+      overflow-y: auto;
+      overflow-wrap: anywhere;
+      white-space: pre-line;
+    }
+
+    /* 結局 */
+    .ending-box {
+      height: 100%; background: #1e293b; color: var(--panel);
+      padding: 28px; overflow-y: auto; line-height: 1.8;
+    }
+    .chat-row { display: flex; gap: 8px; width: 100%; }
+    .chat-row input {
+      flex: 1; padding: 8px 12px; border-radius: 8px;
+      border: 1px solid #475569; background: #0f172a; color: #fff;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div><strong>《霧境庇護所：神木之約》</strong> <span style="opacity:.75;font-size:12px;">HTML 版（按 E 開關背包）</span></div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+      <input id="groqKeyInput" type="password" placeholder="Groq API Key（選填，僅存 sessionStorage）" />
+      <button class="small" onclick="saveKey()">套用 Key</button>
+      <button class="small" onclick="exportSave()">匯出存檔</button>
+      <button class="small" onclick="resetGame()">重來</button>
+    </div>
+  </div>
+
+  <div class="hud" id="hud"></div>
+  <div class="msgbar" id="msgbar"></div>
+
+  <div class="stage">
+    <div class="center-toast" id="centerToast"></div>
+
+    <!-- 1. 序章 -->
+    <div class="scene active" id="scene-story">
+      <img class="stage-bg" src="assets/village.jpeg" alt="村莊" />
+      <div class="story-overlay">
+        <div class="story-card">
+          <h2>📖 序章：可愛怪的降臨</h2>
+          <p>
+            有一天，世界出現了神秘的「可愛怪」，大家被迷惑後全都變成了怪物。<br>
+            只有你的村莊因為中央神奇的<b>神木</b>庇護，才沒有受到影響。<br>
+            但只要一踏出村莊，普通人就會立刻「魔化」……<br>
+            這個世界沒有金錢，只能<b>以物易物</b>。去找出路、強化武器、打倒可愛怪吧！
+          </p>
+          <button class="primary" onclick="goScene('room')">🚪 睜開雙眼</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. 房間 -->
+    <div class="scene" id="scene-room">
+      <img class="stage-bg" src="assets/room.jpeg" alt="房間" />
+    </div>
+
+    <!-- 3. 背包 -->
+    <div class="scene" id="scene-backpack">
+      <img class="stage-bg" src="assets/backpack.jpeg" alt="背包" />
+      <div class="bag-mask"></div>
+      <div class="bag-grid" id="bagGrid"></div>
+      <div class="bag-hero">
+        <img id="bagHeroImg" src="assets/maincharacter.png" alt="主角" />
+        <div class="stat-pill" id="bagStats"></div>
+      </div>
+    </div>
+
+    <!-- 4. 煮飯 -->
+    <div class="scene" id="scene-cook">
+      <img class="stage-bg" src="assets/cook.jpeg" alt="煮飯區" />
+      <div class="cook-slot a" id="cookSlotA"></div>
+      <div class="cook-slot b" id="cookSlotB"></div>
+    </div>
+
+    <!-- 5. 村莊 -->
+    <div class="scene" id="scene-village">
+      <img class="stage-bg" src="assets/village.jpeg" alt="村莊" />
+    </div>
+
+    <!-- 6. 神木 -->
+    <div class="scene" id="scene-tree">
+      <img class="stage-bg" src="assets/tree.png" alt="神木" />
+      <div class="dialogue-box" id="treeDialogue"></div>
+    </div>
+
+    <!-- 7. 村長家 -->
+    <div class="scene" id="scene-chief">
+      <img class="stage-bg" src="assets/villageheadhouse.png" alt="村長家" />
+      <div class="dialogue-box" id="chiefDialogue"></div>
+    </div>
+
+    <!-- 8. 農夫主婦家 -->
+    <div class="scene" id="scene-farmer">
+      <img class="stage-bg" src="assets/farmershouse.png" alt="農夫主婦家" />
+      <div class="dialogue-box" id="farmerDialogue"></div>
+    </div>
+
+    <!-- 9. 世界地圖 -->
+    <div class="scene" id="scene-map">
+      <img class="stage-bg" src="assets/main.jpeg" alt="世界地圖" />
+    </div>
+
+    <!-- 10. 對戰 -->
+    <div class="scene" id="scene-battle">
+      <img class="stage-bg" src="assets/fightingscene.jpeg" alt="對戰" />
+      <div class="fighter left" id="battleHero"></div>
+      <div class="fighter right" id="battleEnemy"></div>
+      <div class="battle-log-box" id="battleLogBox"></div>
+    </div>
+
+    <!-- 11. 帥哥商店 -->
+    <div class="scene" id="scene-shop">
+      <img class="stage-bg" src="assets/shop.png" alt="帥哥商店" />
+      <div class="dialogue-box" id="shopDialogue"></div>
+    </div>
+
+    <!-- 12. 結局 -->
+    <div class="scene" id="scene-ending">
+      <div class="ending-box" id="endingBox"></div>
+    </div>
+  </div>
+
+  <!-- 場景控制列 -->
+  <div class="controls" id="controls"></div>
+</div>
+
+<script>
+const ASSET_MAP = {
+  "保佑項鍊": "assets/blessneckless.png",
+  "初心之刃": "assets/BladeoftheBeginner.png",
+  "生肉": "assets/rawmeat.png",
+  "奇怪香菇": "assets/mushroom.png",
+  "怪物精華": "assets/monsterpower.png",
+  "神木能量": "assets/treepower.png",
+  "屬性結晶": "assets/dimond.png",
+  "烤肉": "assets/bbq.png",
+  "香菇燉肉": "assets/soup.png",
+  "狂暴藥水": "assets/firedrug.png",
+  "鎮定劑": "assets/calmdrug.png",
+};
+
+const NON_CONSUMABLE_ITEMS = new Set([
+  "保佑項鍊", "初心之刃", "生肉", "奇怪香菇", "怪物精華", "神木能量", "屬性結晶"
+]);
+
+const HERO_CANDIDATES = {
+  base: ["assets/maincharacter.png", "assets/mainchracter.png"],
+  equipped: ["assets/maincharacterwithnecklessandknife.png", "assets/maincharacter.png", "assets/mainchracter.png"],
+};
+
+function applyImgWithFallback(el, candidates, altText) {
+  if (!el) return;
+  const list = Array.isArray(candidates) ? candidates : [candidates];
+  let idx = 0;
+  el.alt = altText || "";
+  el.onerror = () => {
+    idx += 1;
+    if (idx < list.length) {
+      el.src = list[idx];
+    } else {
+      el.onerror = null;
+    }
+  };
+  el.src = list[0];
+}
+
+const BAG_ORDER = [
+  "保佑項鍊", "初心之刃", "生肉", "奇怪香菇",
+  "怪物精華", "神木能量", "屬性結晶", "烤肉",
+  "香菇燉肉", "狂暴藥水", "鎮定劑", null
+];
+
+const WEAPON_STATS = {
+  1: { atk: 10, costEnergy: 2, needCrystal: false },
+  2: { atk: 18, costEnergy: 4, needCrystal: false },
+  3: { atk: 28, costEnergy: 7, needCrystal: false },
+  4: { atk: 40, costEnergy: 10, needCrystal: true },
+  5: { atk: 55, costEnergy: 999, needCrystal: false },
+};
+
+const MONSTERS = [
+  { tier: 1, name: "迷路的農夫怪", img: "assets/monster1.png", hp: 30, atk: [8, 12], drops: [["生肉", 1], ["怪物精華", 1]] },
+  { tier: 2, name: "暴躁的廚師怪", img: "assets/monster2.png", hp: 60, atk: [15, 20], drops: [["生肉", 2], ["怪物精華", 1], ["奇怪香菇", 1]] },
+  { tier: 3, name: "執念的鐵匠怪", img: "assets/monster3.png", hp: 100, atk: [22, 28], drops: [["怪物精華", 2], ["屬性結晶", 1]] },
+];
+
+const BOSS_DATA = { name: "可愛怪（魔王）", img: "assets/finalboss.png", hp: 300, atk: [22, 28] };
+
+function initState() {
+  return {
+    scene: "story",
+    prevScene: "room",
+    hp: 100, maxHp: 100,
+    weaponLv: 1, hasBlessing: false,
+    restLeft: 3, atkBuff: 0, dmgReduce: false,
+    affection: 20, canChatMerchant: true, foundTruth: false,
+    cookA: null, cookB: null,
+    inv: {
+      "保佑項鍊": 0, "初心之刃": 0, "生肉": 1, "奇怪香菇": 1,
+      "怪物精華": 0, "神木能量": 0, "屬性結晶": 0,
+      "烤肉": 0, "香菇燉肉": 0, "狂暴藥水": 0, "鎮定劑": 0
+    },
+    enemy: null, isBoss: false,
+    msg: "歡迎來到你的冒險！先睜開雙眼進入房間吧。",
+    battleLog: "準備開戰！點擊「攻擊」或使用道具。",
+    npcDialogue: "「……」",
+    merchantReply: "「哎呀，稀客呢。想用什麼物資換點好東西，還是單純來找我聊天的？」",
+    endingHtml: "",
+    logs: ["遊戲開始！"]
+  };
+}
+
+let state = initState();
+let toastTimer = null;
+
+function showCenterToast(text) {
+  const el = document.getElementById("centerToast");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+function saveKey() {
+  const v = document.getElementById("groqKeyInput").value.trim();
+  if (v) {
+    sessionStorage.setItem("GROQ_API_KEY", v);
+    setMsg("✅ 已暫存 Groq Key（僅存於本次分頁 sessionStorage，交件前請清除）。");
+  }
+}
+
+function getKey() {
+  return sessionStorage.getItem("GROQ_API_KEY") || "";
+}
+
+function setMsg(text, toastText = text) {
+  state.msg = text;
+  if (state.scene === "battle") state.battleLog = text;
+  render();
+  if (toastText) showCenterToast(toastText);
+}
+
+function getAtk() {
+  return WEAPON_STATS[state.weaponLv].atk + state.atkBuff;
+}
+
+function invSummary() {
+  const list = Object.entries(state.inv).filter(([, v]) => v > 0).map(([k, v]) => `${k}×${v}`);
+  return list.length ? list.join("、") : "空";
+}
+
+function goScene(target) {
+  if (target === "map" && !state.hasBlessing) {
+    setMsg("⚠️ 村口有奇怪的霧氣！請先點擊村莊裡的【神木】領取保佑項鍊與初心之刃！");
+    return;
+  }
+  if (target === "backpack") state.prevScene = state.scene;
+  state.scene = target;
+  if (target === "tree") {
+    state.npcDialogue = state.hasBlessing
+      ? `神木：「目前武器 Lv.${state.weaponLv}，帶著神木能量就能再強化。」`
+      : "神木：「帶著保佑項鍊吧，別讓魔霧吞噬了你。」";
+  } else if (target === "chief") {
+    state.npcDialogue = "村長：「拿 1 份怪物精華來，我換你 1 份神木能量。」";
+  } else if (target === "farmer") {
+    state.npcDialogue = "農夫主婦：「拿 1 份怪物精華來，我換你生肉 ×1 與奇怪香菇 ×1。」";
+  }
+  render();
+}
+
+function restBed() {
+  if (state.restLeft <= 0) return setMsg("🛏️ 休息次數用完囉！改用鍋子煮肉補血吧。");
+  state.restLeft -= 1;
+  const heal = Math.min(50, state.maxHp - state.hp);
+  state.hp += heal;
+  setMsg(`已休息，HP+${heal}（剩餘 ${state.restLeft} 次）。`);
+}
+
+function setCook(slot, item) {
+  if ((state.inv[item] || 0) <= 0) return setMsg(`背包裡沒有 ${item}！`);
+  state[slot] = item;
+  setMsg(`已放入 ${item} 到 ${slot === "cookA" ? "A" : "B"} 格。`);
+}
+function clearCook(slot) {
+  if (!state[slot]) return;
+  const removed = state[slot];
+  state[slot] = null;
+  setMsg(`已取消放置 ${slot === "cookA" ? "A" : "B"} 格的 ${removed}。`);
+}
+
+async function callGroqJson(prompt, fallbackObj) {
+  const key = getKey();
+  if (!key) return fallbackObj;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        model: "qwen/qwen3.8-27b",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 260,
+        temperature: 0.75
+      })
+    });
+    if (!res.ok) return fallbackObj;
+    const data = await res.json();
+    return JSON.parse(data.choices[0].message.content);
+  } catch {
+    return fallbackObj;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function startCooking() {
+  const { cookA: a, cookB: b } = state;
+  if (!a || !b) return setMsg("⚠️ 請先選好 A 與 B 食材！");
+  const needA = a === b ? 2 : 1;
+  if ((state.inv[a] || 0) < needA || (state.inv[b] || 0) < 1) {
+    return setMsg(`⚠️ ${a} 數量不足！`);
+  }
+  state.inv[a] -= 1;
+  state.inv[b] -= 1;
+  const pair = new Set([a, b]);
+  if (pair.has("生肉") && pair.has("奇怪香菇")) {
+    state.inv["香菇燉肉"] += 1;
+    state.msg = "🍲 煮出了【香菇燉肉 ×1】（HP +45）！";
+  } else if (a === "生肉" && b === "生肉") {
+    state.inv["烤肉"] += 1;
+    state.msg = "🍖 煮出了【烤肉 ×1】（HP +25）！";
+  } else if (pair.has("屬性結晶") && pair.has("生肉")) {
+    const r = await callGroqJson(
+      `玩家用「${a}」和「${b}」煮料理，回傳 JSON: {"dish_name":"菜名","desc":"30字內口感","hp_change":20,"atk_buff":3}`,
+      { dish_name: "星光烤肉塊", desc: "咬下去會發光，勉強能吃。", hp_change: 25, atk_buff: 3 }
+    );
+    const hpC = Number(r.hp_change || 20);
+    const buff = Number(r.atk_buff || 2);
+    state.hp = Math.max(1, Math.min(state.maxHp, state.hp + hpC));
+    state.atkBuff += buff;
+    state.msg = `🧪 AI 料理【${r.dish_name}】：${r.desc}（HP ${hpC >= 0 ? "+" : ""}${hpC}、攻 +${buff}）`;
+    state.logs.push(`煮出 AI 料理「${r.dish_name}」`);
+  } else {
+    state.inv["烤肉"] += 1;
+    state.msg = "🍖 意外煮出了【烤肉 ×1】（HP +25）！";
+  }
+  state.cookA = null;
+  state.cookB = null;
+  render();
+  showCenterToast(state.msg);
+}
+
+function handleBagSlotClick(name) {
+  if (!name || (state.inv[name] || 0) <= 0) return;
+  if (name === "保佑項鍊") {
+    return setMsg("📿 保佑項鍊是裝備道具，不能消耗（守護你不受魔霧侵蝕）。");
+  }
+  if (name === "初心之刃") {
+    return setMsg(`🗡️ 初心之刃（Lv.${state.weaponLv}）是武器，不能消耗。`);
+  }
+  if (NON_CONSUMABLE_ITEMS.has(name)) {
+    return setMsg(`🎒 ${name} 是素材/交換物，請到煮飯區或 NPC 處使用。`);
+  }
+  useItem(name);
+}
+
+function useItem(name) {
+  if ((state.inv[name] || 0) <= 0) return setMsg(`沒有 ${name} 可以用！`);
+  if (NON_CONSUMABLE_ITEMS.has(name)) {
+    return setMsg(`⚠️ ${name} 無法直接消耗。`);
+  }
+  if ((name === "烤肉" || name === "香菇燉肉") && state.hp >= state.maxHp) {
+    return setMsg(`❤️ HP 已經滿了（${state.hp}/${state.maxHp}），先留著別浪費！`);
+  }
+  state.inv[name] -= 1;
+  if (name === "烤肉") {
+    const before = state.hp;
+    state.hp = Math.min(state.maxHp, state.hp + 25);
+    setMsg(`🍖 吃了烤肉，HP +${state.hp - before}（目前 ${state.hp}/${state.maxHp}）！`);
+  } else if (name === "香菇燉肉") {
+    const before = state.hp;
+    state.hp = Math.min(state.maxHp, state.hp + 45);
+    setMsg(`🍲 吃了香菇燉肉，HP +${state.hp - before}（目前 ${state.hp}/${state.maxHp}）！`);
+  } else if (name === "狂暴藥水") {
+    state.atkBuff += 15;
+    setMsg("🔥 喝下狂暴藥水，攻擊力 +15！");
+  } else if (name === "鎮定劑") {
+    state.dmgReduce = true;
+    setMsg("🧊 喝下鎮定劑，下次受傷害減少 30%！");
+  }
+}
+
+function interactTree() {
+  if (!state.hasBlessing) {
+    state.hasBlessing = true;
+    state.inv["保佑項鍊"] = 1;
+    state.inv["初心之刃"] = 1;
+    state.npcDialogue = "神木：「已賜予你【保佑項鍊】與【初心之刃 Lv.1】，可以出村了！」";
+    state.logs.push("領取保佑項鍊與初心之刃");
+    return setMsg("🌳 獲得保佑項鍊與初心之刃 Lv.1！");
+  }
+  const lv = state.weaponLv;
+  if (lv >= 5) return setMsg("神木已滿級，去挑戰可愛怪吧！");
+  const req = WEAPON_STATS[lv];
+  if (state.inv["神木能量"] >= req.costEnergy && (!req.needCrystal || state.inv["屬性結晶"] >= 1)) {
+    state.inv["神木能量"] -= req.costEnergy;
+    if (req.needCrystal) state.inv["屬性結晶"] -= 1;
+    state.weaponLv += 1;
+    state.npcDialogue = `神木：「武器升級為 Lv.${state.weaponLv}（攻 ${WEAPON_STATS[state.weaponLv].atk}）！」`;
+    state.logs.push(`武器升至 Lv.${state.weaponLv}`);
+    setMsg(`✨ 武器升級至 Lv.${state.weaponLv}！`);
+  } else {
+    setMsg(`需要神木能量 ×${req.costEnergy}${req.needCrystal ? " + 屬性結晶 ×1" : ""}。`);
+  }
+}
+
+function tradeChief() {
+  if (state.inv["怪物精華"] < 1) return setMsg("沒有怪物精華喔！");
+  state.inv["怪物精華"] -= 1;
+  state.inv["神木能量"] += 1;
+  state.npcDialogue = "村長：「收下怪物精華 ×1，給你神木能量 ×1！」";
+  setMsg("👴 換得神木能量 ×1！");
+}
+
+function tradeFarmer() {
+  if (state.inv["怪物精華"] < 1) return setMsg("沒有怪物精華喔！");
+  state.inv["怪物精華"] -= 1;
+  state.inv["生肉"] += 1;
+  state.inv["奇怪香菇"] += 1;
+  state.npcDialogue = "農夫主婦：「給你生肉 ×1 與奇怪香菇 ×1！」";
+  setMsg("👩‍🌾 換得生肉 ×1 + 奇怪香菇 ×1！");
+}
+
+function startBattle(tier, isBoss = false) {
+  if (!state.hasBlessing) return setMsg("⚠️ 請先去村莊找神木領取保佑項鍊！");
+  state.isBoss = isBoss;
+  const src = isBoss ? BOSS_DATA : MONSTERS[tier - 1];
+  state.enemy = { ...src, maxHp: src.hp };
+  state.scene = "battle";
+  const text = isBoss
+    ? (state.affection >= 80 ? "👑 帥哥商人現身支援！決戰開始！" : "👑 決戰開始！")
+    : `⚔️ 遭遇 ${src.name}！`;
+  state.battleLog = text;
+  setMsg(text);
+}
+
+async function finishGame(title, summary, badge = "🎉") {
+  const fallback = `你達成了【${title}】，武器 Lv.${state.weaponLv}、商人好感 ${state.affection}/100。`;
+  const r = await callGroqJson(
+    `用繁體中文寫 120 字內幽默冒險日記，回傳 JSON: {"diary":"內容"}。結局:${title}，歷程:${state.logs.slice(-6).join(";")}`,
+    { diary: fallback }
+  );
+  state.endingHtml = `<h1>${badge} ${title}</h1><p>${summary}</p><h3>📖 冒險結算日記</h3><p>${r.diary || fallback}</p>`;
+  state.scene = "ending";
+  state.atkBuff = 0;
+  render();
+}
+
+async function battleAttack() {
+  const e = state.enemy;
+  if (!e) return;
+  const pAtk = getAtk();
+  const allyAtk = (state.isBoss && state.affection >= 80) ? (15 + Math.floor(Math.random() * 11)) : 0;
+  e.hp -= (pAtk + allyAtk);
+
+  if (e.hp <= 0) {
+    if (state.isBoss) {
+      const title = state.affection >= 80 ? "結局 B：雙人救世主" : "結局 A：孤高的勇者";
+      return await finishGame(title, "你成功擊敗了可愛怪（魔王）！", "🎉");
+    }
+    const drops = e.drops.map(([k, v]) => { state.inv[k] += v; return `${k}×${v}`; });
+    state.logs.push(`擊敗 ${e.name}`);
+    state.canChatMerchant = true;
+    state.atkBuff = 0;
+    state.dmgReduce = false;
+    state.enemy = null;
+    state.scene = "map";
+    const winMsg = `🎉 打贏 ${e.name}！獲得 ${drops.join("、")}（可再與商人對話一次）。`;
+    state.battleLog = winMsg;
+    return setMsg(winMsg);
+  }
+
+  let dmg = e.atk[0] + Math.floor(Math.random() * (e.atk[1] - e.atk[0] + 1));
+  if (state.isBoss && state.affection >= 80) dmg = Math.floor(dmg * 0.8);
+  if (state.dmgReduce) { dmg = Math.floor(dmg * 0.7); state.dmgReduce = false; }
+  state.hp -= dmg;
+
+  if (state.hp <= 0) {
+    state.hp = 0;
+    return await finishGame("結局：倒在魔霧中", `你被 ${e.name} 擊倒了……`, "💀");
+  }
+  const line = `你造成 ${pAtk} 傷害${allyAtk ? `（商人支援 +${allyAtk}）` : ""}！${e.name} 反擊 ${dmg} 傷害。`;
+  state.battleLog = line;
+  setMsg(line);
+}
+
+async function sendShopChat() {
+  const inp = document.getElementById("shopInput");
+  const msg = (inp?.value || "").trim();
+  if (!msg) return;
+  if (!state.canChatMerchant) return setMsg("哎呀，先打完一隻小怪物再來找我聊吧！");
+  inp.value = "";
+
+  const suspicious = /真相|來源|幕後|黑手|為什麼.*不受影響|可愛怪/.test(msg);
+  const fallback = {
+    reply: (suspicious && state.affection >= 60)
+      ? "……呵，妳居然看出來了？這場遊戲從一開始就是我寫的劇本。"
+      : "別問那麼多，先看看我架上的藥水再說吧。",
+    affection_change: suspicious ? 8 : 5,
+    confessed: suspicious && state.affection >= 60
+  };
+
+  const r = await callGroqJson(
+    `你是自戀帥哥商人，好感${state.affection}/100，背包${invSummary()}。玩家說:「${msg}」。只回傳 JSON: {"reply":"60字內","affection_change":5,"confessed":false}`,
+    fallback
+  );
+  const delta = Number(r.affection_change || 0);
+  state.affection = Math.max(0, Math.min(100, state.affection + delta));
+  state.canChatMerchant = false;
+  if (r.confessed && state.affection >= 60) {
+    state.foundTruth = true;
+    state.logs.push("發現帥哥商人是幕後黑手");
+    state.merchantReply = `「${r.reply}」⚠️（發現真相：他是幕後黑手！）`;
+  } else {
+    state.merchantReply = `「${r.reply}」（好感 ${delta >= 0 ? "+" : ""}${delta} → ${state.affection}/100）`;
+  }
+  render();
+}
+
+function buyShop(item) {
+  if (item === "狂暴藥水" && state.inv["怪物精華"] >= 2) {
+    state.inv["怪物精華"] -= 2; state.inv["狂暴藥水"] += 1; return setMsg("🧪 換得狂暴藥水 ×1！");
+  }
+  if (item === "鎮定劑" && state.inv["奇怪香菇"] >= 2) {
+    state.inv["奇怪香菇"] -= 2; state.inv["鎮定劑"] += 1; return setMsg("🧪 換得鎮定劑 ×1！");
+  }
+  setMsg("物資不夠喔！");
+}
+
+async function elope() {
+  if (state.affection < 80) return setMsg("好感度至少要 80 以上才能提私奔！");
+  await finishGame("結局 C：禁忌的私奔", "你放下救世責任，留在帥哥商人的領地。", "💘");
+}
+
+function exportSave() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "slime_rpg_save.json";
+  a.click();
+}
+
+function resetGame() {
+  state = initState();
+  render();
+}
+
+function renderControls() {
+  const el = document.getElementById("controls");
+  const s = state.scene;
+  const map = {
+    story: `<button class="primary" onclick="goScene('room')">🚪 睜開雙眼</button>`,
+    room: `
+      <button onclick="goScene('backpack')">🎒 背包 (E)</button>
+      <button onclick="restBed()">🛏️ 床上休息</button>
+      <button onclick="goScene('cook')">🍲 煮飯區</button>
+      <button class="primary" onclick="goScene('village')">🚪 走出房間 → 村莊</button>`,
+    backpack: `
+      <button onclick="useItem('烤肉')">吃烤肉</button>
+      <button onclick="useItem('香菇燉肉')">吃香菇燉肉</button>
+      <button class="primary" onclick="goScene(state.prevScene)">關閉背包 (E)</button>`,
+    cook: `
+      <button class="small" onclick="setCook('cookA','生肉')">A:生肉</button>
+      <button class="small" onclick="setCook('cookA','奇怪香菇')">A:香菇</button>
+      <button class="small" onclick="setCook('cookA','屬性結晶')">A:結晶</button>
+      <button class="small" onclick="setCook('cookB','生肉')">B:生肉</button>
+      <button class="small" onclick="setCook('cookB','奇怪香菇')">B:香菇</button>
+      <button class="small" onclick="setCook('cookB','屬性結晶')">B:結晶</button>
+      <button class="small" onclick="clearCook('cookA')">取消 A</button>
+      <button class="small" onclick="clearCook('cookB')">取消 B</button>
+      <button class="primary" onclick="startCooking()">🔥 開始煮飯</button>
+      <button onclick="goScene('room')">回房間</button>`,
+    village: `
+      <button onclick="goScene('room')">🏠 你的家</button>
+      <button class="green" onclick="goScene('tree')">🌳 神木</button>
+      <button class="chief" onclick="goScene('chief')">👴 村長家</button>
+      <button class="farmer" onclick="goScene('farmer')">👩‍🌾 農夫主婦家</button>
+      <button class="primary" onclick="goScene('map')">🗺️ 村口 → 世界地圖</button>`,
+    tree: `<button class="primary" onclick="interactTree()">領取項鍊 / 升級武器</button><button onclick="goScene('village')">回村莊</button>`,
+    chief: `<button class="primary" onclick="tradeChief()">精華×1 → 神木能量×1</button><button onclick="goScene('village')">回村莊</button>`,
+    farmer: `<button class="primary" onclick="tradeFarmer()">精華×1 → 生肉+香菇</button><button onclick="goScene('village')">回村莊</button>`,
+    map: `
+      <button onclick="goScene('village')">🌳 村莊</button>
+      <button class="primary" onclick="goScene('shop')">😎 帥哥商店</button>
+      <button onclick="startBattle(1)">⚔️ Lv.1 農夫怪</button>
+      <button onclick="startBattle(2)">⚔️ Lv.2 廚師怪</button>
+      <button onclick="startBattle(3)">⚔️ Lv.3 鐵匠怪</button>
+      <button class="danger" onclick="startBattle(null,true)">👑 魔王區</button>`,
+    battle: `
+      <button class="primary" onclick="battleAttack()">⚔️ 攻擊</button>
+      <button onclick="useItem('烤肉')">🍖 烤肉</button>
+      <button onclick="useItem('香菇燉肉')">🍲 燉肉</button>
+      <button onclick="useItem('狂暴藥水')">🔥 狂暴</button>
+      <button onclick="useItem('鎮定劑')">🧊 鎮定</button>
+      <button onclick="goScene('map')">🏃 逃跑</button>`,
+    shop: `
+      <div class="chat-row">
+        <input id="shopInput" placeholder="跟帥哥商人對話..." onkeydown="if(event.key==='Enter')sendShopChat()" />
+        <button class="primary" onclick="sendShopChat()">送出</button>
+      </div>
+      <button onclick="buyShop('狂暴藥水')">換狂暴藥水（精華×2）</button>
+      <button onclick="buyShop('鎮定劑')">換鎮定劑（香菇×2）</button>
+      <button onclick="elope()">💘 私奔（好感≥80）</button>
+      <button onclick="goScene('map')">回世界地圖</button>`,
+    ending: `<button class="primary" onclick="resetGame()">🔄 重新開始</button>`
+  };
+  el.innerHTML = map[s] || "";
+}
+
+function render() {
+  document.querySelectorAll(".scene").forEach(el => el.classList.remove("active"));
+  document.getElementById(`scene-${state.scene}`)?.classList.add("active");
+
+  document.getElementById("hud").innerHTML =
+    `❤️ HP ${state.hp}/${state.maxHp} ｜ 🗡️ 武器 Lv.${state.weaponLv} (攻 ${getAtk()}) ｜ ` +
+    `🛏️ 休息 ${state.restLeft} 次 ｜ ` +
+    `💘 商人好感 ${state.affection}/100${state.foundTruth ? " ｜ 🕵️ 已發現真相" : ""} ｜ 🎒 ${invSummary()}`;
+  document.getElementById("msgbar").textContent = `💬 ${state.msg}`;
+
+  // 背包
+  const bagGrid = document.getElementById("bagGrid");
+  bagGrid.innerHTML = BAG_ORDER.map(k => {
+    const cnt = k ? (state.inv[k] || 0) : 0;
+    if (!k || cnt <= 0) return `<div class="bag-slot locked"></div>`;
+    const isConsumable = !NON_CONSUMABLE_ITEMS.has(k);
+    const tip = isConsumable ? `${k}（點擊使用）` : `${k}（不可消耗）`;
+    return `<div class="bag-slot ${isConsumable ? "" : "locked"}" title="${tip}" onclick="handleBagSlotClick('${k}')"><img src="${ASSET_MAP[k]}" alt="${k}" /><span class="bag-count">×${cnt}</span></div>`;
+  }).join("");
+  applyImgWithFallback(
+    document.getElementById("bagHeroImg"),
+    state.hasBlessing ? HERO_CANDIDATES.equipped : HERO_CANDIDATES.base,
+    "主角"
+  );
+  document.getElementById("bagStats").textContent = `HP ${state.hp}/${state.maxHp} ｜ 武器 Lv.${state.weaponLv} (攻 ${getAtk()})`;
+
+  // 煮飯
+  document.getElementById("cookSlotA").innerHTML = state.cookA
+    ? `<img src="${ASSET_MAP[state.cookA]}" alt="A" title="點擊取消 A" onclick="clearCook('cookA')" style="cursor:pointer;" />`
+    : "";
+  document.getElementById("cookSlotB").innerHTML = state.cookB
+    ? `<img src="${ASSET_MAP[state.cookB]}" alt="B" title="點擊取消 B" onclick="clearCook('cookB')" style="cursor:pointer;" />`
+    : "";
+  // 對話
+  document.getElementById("treeDialogue").textContent = state.npcDialogue;
+  document.getElementById("chiefDialogue").textContent = state.npcDialogue;
+  document.getElementById("farmerDialogue").textContent = state.npcDialogue;
+  document.getElementById("shopDialogue").textContent = state.merchantReply;
+  document.getElementById("endingBox").innerHTML = state.endingHtml;
+
+  // 對戰
+  document.getElementById("battleLogBox").textContent = state.battleLog;
+  if (state.enemy) {
+    const e = state.enemy;
+    const pPct = Math.max(0, Math.round(state.hp / state.maxHp * 100));
+    const ePct = Math.max(0, Math.round(e.hp / e.maxHp * 100));
+    document.getElementById("battleHero").innerHTML = `
+      <div class="hp-box">主角 ${state.hp}/${state.maxHp} (攻 ${getAtk()})
+        <div class="hp-bar"><div class="hp-fill" style="width:${pPct}%;background:#22c55e;"></div></div>
+      </div><img id="battleHeroImg" alt="主角" />`;
+    applyImgWithFallback(
+      document.getElementById("battleHeroImg"),
+      state.hasBlessing ? HERO_CANDIDATES.equipped : HERO_CANDIDATES.base,
+      "主角"
+    );
+    document.getElementById("battleEnemy").innerHTML = `
+      <div class="hp-box">${e.name} ${e.hp}/${e.maxHp}
+        <div class="hp-bar"><div class="hp-fill" style="width:${ePct}%;background:#ef4444;"></div></div>
+      </div><img src="${e.img}" alt="${e.name}" />`;
+  }
+
+  renderControls();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (document.activeElement?.tagName === "INPUT") return;
+  if (e.key.toLowerCase() === "e") {
+    if (state.scene === "backpack") goScene(state.prevScene);
+    else if (state.scene !== "story" && state.scene !== "ending") goScene("backpack");
+  }
+});
+
+render();
+</script>
+</body>
+</html>
